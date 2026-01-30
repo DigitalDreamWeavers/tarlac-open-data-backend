@@ -13,6 +13,8 @@ class Contribute extends Model
         'user_id',
         'title',
         'organization',
+        'agency',
+        'contact_number',
         'request_type',
         'message',
         'file_path',

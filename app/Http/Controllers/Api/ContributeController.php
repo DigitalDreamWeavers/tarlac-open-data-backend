@@ -22,6 +22,8 @@ class ContributeController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'organization' => 'required|string|max:255',
+            'agency' => 'required|string|max:255',
+            'contact_number' => 'required|string|max:255',
             'request_type' => 'required|string|max:255',
             'message' => 'required|string',
             'files' => 'nullable|array|max:5', // Max 5 files
@@ -38,7 +40,7 @@ class ContributeController extends Controller
         try {
             DB::beginTransaction();
 
-            $data = $request->only(['title', 'organization', 'request_type', 'message']);
+            $data = $request->only(['title', 'organization', 'agency', 'contact_number', 'request_type', 'message']);
             $data['status'] = 'pending';
 
             // Create contribution
@@ -102,6 +104,8 @@ class ContributeController extends Controller
                     'id' => $contribute->id,
                     'title' => $contribute->title,
                     'organization' => $contribute->organization,
+                    'agency' => $contribute->agency,
+                    'contact_number' => $contribute->contact_number,
                     'request_type' => $contribute->request_type,
                     'message' => $contribute->message,
                     'file_path' => $contribute->file_path,
