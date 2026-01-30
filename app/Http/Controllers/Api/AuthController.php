@@ -19,7 +19,7 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:6|confirmed',
-            'role' => 'required|in:admin,staff',
+            'role' => 'sometimes|string|in:admin,staff',
         ]);
 
         if ($validator->fails()) {
@@ -29,13 +29,24 @@ class AuthController extends Controller
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
-            'role' => $request->role,
+            'role' => $request->role ?? 'staff',
             'password' => Hash::make($request->password),
         ]);
 
+        // Automatically log in the user and create token
+        $token = auth('api')->login($user);
+
         return response()->json([
             'message' => 'User registered successfully',
-            'user' => $user
+            'token' => $token,
+            'token_type' => 'bearer',
+            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+            ]
         ], 201);
     }
 
