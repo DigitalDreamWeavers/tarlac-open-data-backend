@@ -4,27 +4,68 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Contribute;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 class CategoryController extends Controller
 {
     /**
+     * Delete a category and all associated contributions/files
+     */
+    public function destroy($id)
+    {
+        try {
+            $category = Category::with('contributes.files')->findOrFail($id);
+
+            // Delete all associated contributions and their files
+            foreach ($category->contributes as $contribute) {
+                // Delete files from storage
+                foreach ($contribute->files as $file) {
+                    Storage::disk('public')->delete($file->file_path);
+                }
+                
+                // Delete the contribution itself
+                $contribute->delete();
+            }
+
+            // Finally delete the category
+            $category->delete();
+
+            return response()->json([
+                'message' => 'Category and all associated map layers deleted successfully'
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Failed to delete category',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
      * Get all categories with dataset counts
      */
-    public function index()
+    public function index(Request $request)
     {
-        $categories = Category::withCount([
+        $query = Category::withCount([
             'contributes' => function ($query) {
                 $query->where('status', 'approved');
             }
-        ])
-        ->orderBy('name')
+        ]);
+
+        if ($request->has('type')) {
+            $query->where('type', $request->type);
+        }
+
+        $categories = $query->orderBy('name')
         ->get()
         ->map(function ($category) {
             return [
                 'id' => $category->id,
                 'name' => $category->name,
+                'type' => $category->type,
                 'slug' => Str::slug($category->name),
                 'datasets_count' => $category->contributes_count ?? 0,
                 'description' => $category->description ?? $this->getCategoryDescription($category->name),
@@ -42,9 +83,14 @@ class CategoryController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255|unique:categories,name',
+            'type' => 'nullable|string|max:50',
             'icon' => 'required|string|max:50',
             'description' => 'nullable|string|max:500',
         ]);
+
+        if (!isset($validated['type'])) {
+            $validated['type'] = 'dataset';
+        }
 
         $category = Category::create($validated);
 
@@ -53,6 +99,7 @@ class CategoryController extends Controller
             'category' => [
                 'id' => $category->id,
                 'name' => $category->name,
+                'type' => $category->type,
                 'slug' => Str::slug($category->name),
                 'icon' => $category->icon,
                 'description' => $category->description,
@@ -68,10 +115,13 @@ class CategoryController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'type' => 'nullable|string|max:50',
         ]);
 
+        $type = $validated['type'] ?? 'dataset';
+
         $category = Category::firstOrCreate(
-            ['name' => $validated['name']]
+            ['name' => $validated['name'], 'type' => $type]
         );
 
         return response()->json([

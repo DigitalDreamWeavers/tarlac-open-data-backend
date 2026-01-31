@@ -46,9 +46,36 @@ class ContributeController extends Controller
 
             $data = $request->only(['title', 'organization', 'agency', 'contact_number', 'request_type', 'message']);
             $data['status'] = $request->status ?? 'pending';
+            
+            // Add map-specific fields if present
+            if ($request->has('map_icon')) {
+                $data['map_icon'] = $request->map_icon;
+            }
+            if ($request->has('map_header')) {
+                $data['map_header'] = $request->map_header;
+            }
 
             // Create contribution
             $contribute = auth('api')->user()->contributions()->create($data);
+
+            // Attach categories if provided
+            if ($request->has('categories')) {
+                $categoryIds = array_filter($request->categories);
+                if (!empty($categoryIds)) {
+                    $contribute->categories()->attach($categoryIds);
+                }
+            }
+
+            // Attach tags if provided
+            if ($request->has('tags')) {
+                $tagNames = array_filter($request->tags);
+                if (!empty($tagNames)) {
+                    foreach ($tagNames as $tagName) {
+                        $tag = \App\Models\Tag::firstOrCreate(['name' => $tagName]);
+                        $contribute->tags()->attach($tag->id);
+                    }
+                }
+            }
 
             // Handle multiple file uploads
             if ($request->hasFile('files')) {

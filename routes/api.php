@@ -56,6 +56,7 @@ Route::middleware('auth:api')->group(function(){
     // Categories & Tags (Admin only - add middleware if needed)
     Route::post('/categories', [CategoryController::class, 'store']);
     Route::post('/categories/find-or-create', [CategoryController::class, 'findOrCreate']);
+    Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
     Route::post('/tags', [TagController::class, 'store']);
     Route::post('/tags/find-or-create', [TagController::class, 'findOrCreate']);
 });
