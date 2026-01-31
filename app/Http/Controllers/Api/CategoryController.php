@@ -12,6 +12,36 @@ use Illuminate\Support\Facades\Storage;
 class CategoryController extends Controller
 {
     /**
+     * Get a single category
+     */
+    public function show($id)
+    {
+        try {
+            $category = Category::withCount([
+                'contributes' => function ($query) {
+                    $query->where('status', 'approved');
+                }
+            ])->where('id', $id)
+            ->firstOrFail();
+
+            return response()->json([
+                'id' => $category->id,
+                'name' => $category->name,
+                'type' => $category->type,
+                'slug' => Str::slug($category->name),
+                'datasets_count' => $category->contributes_count ?? 0,
+                'description' => $category->description ?? $this->getCategoryDescription($category->name),
+                'icon' => $category->icon ?? $this->getCategoryIcon($category->name),
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Category not found',
+                'error' => $e->getMessage()
+            ], 404);
+        }
+    }
+
+    /**
      * Delete a category and all associated contributions/files
      */
     public function destroy($id)

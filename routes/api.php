@@ -37,6 +37,7 @@ Route::get('/storage/{path}', function ($path) {
 
 // Public: Fetch categories and tags
 Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/categories/{id}', [CategoryController::class, 'show']);
 Route::get('/tags', [TagController::class, 'index']);
 
 
