@@ -553,7 +553,32 @@ class ContributeController extends Controller
     }
 
     /**
-     * Helper to format bytes into human readable string
+     * Get platform-wide statistics for the admin dashboard
+     */
+    public function getAdminStatistics()
+    {
+        try {
+            $totalSubmissions = Contribute::count();
+            $pending = Contribute::where('status', 'pending')->count();
+            $approved = Contribute::where('status', 'approved')->count();
+            $rejected = Contribute::where('status', 'rejected')->count();
+
+            return response()->json([
+                'totalSubmissions' => $totalSubmissions,
+                'pending' => $pending,
+                'approved' => $approved,
+                'rejected' => $rejected
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Failed to fetch admin statistics',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Delete a contribution and its associated files
      */
     public function destroy($id)
     {

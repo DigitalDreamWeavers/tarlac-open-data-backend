@@ -14,6 +14,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 Route::get('/contributes/statistics', [ContributeController::class, 'getStatistics']);
 Route::get('/contributes/leaderboard', [ContributeController::class, 'publicLeaderboard']);
+Route::get('/contributes/admin-stats', [ContributeController::class, 'getAdminStatistics']);
 Route::get('/contributes/approved', [ContributeController::class, 'approved']);
 Route::get('/contributes/approved/{id}', [ContributeController::class, 'showApproved']);
 Route::get('/contributes/approved/{id}/data', [ContributeController::class, 'getFileData']);
