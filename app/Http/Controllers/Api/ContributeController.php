@@ -126,6 +126,7 @@ class ContributeController extends Controller
                         return [
                             'id' => $cat->id,
                             'name' => $cat->name,
+                            'icon' => $cat->icon,
                         ];
                     }),
                     'tags' => $contribute->tags->map(function ($tag) {
