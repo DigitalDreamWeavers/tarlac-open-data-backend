@@ -20,6 +20,7 @@ class Contribute extends Model
         'file_path',
         'status',
         'chart_type',
+        'map_icon',
     ];
 
     public function user()
