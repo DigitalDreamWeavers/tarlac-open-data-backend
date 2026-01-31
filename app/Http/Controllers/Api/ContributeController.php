@@ -115,6 +115,8 @@ class ContributeController extends Controller
                     'file_path' => $contribute->file_path,
                     'status' => $contribute->status,
                     'chart_type' => $contribute->chart_type,
+                    'map_icon' => $contribute->map_icon,
+                    'map_header' => $contribute->map_header,
                     'created_at' => $contribute->created_at,
                     'updated_at' => $contribute->updated_at,
                     'user' => [
@@ -167,6 +169,8 @@ class ContributeController extends Controller
                 'chart_type' => 'nullable|string|in:line,bar,area,pie',
                 'categories' => 'nullable|array',
                 'tags' => 'nullable|array',
+                'map_icon' => 'nullable|string',
+                'map_header' => 'nullable|string',
             ]);
 
             if ($validator->fails()) {
@@ -184,6 +188,16 @@ class ContributeController extends Controller
 
             if ($request->has('chart_type')) {
                 $contribute->chart_type = $request->chart_type;
+                $contribute->save();
+            }
+
+            if ($request->has('map_icon')) {
+                $contribute->map_icon = $request->map_icon;
+                $contribute->save();
+            }
+
+            if ($request->has('map_header')) {
+                $contribute->map_header = $request->map_header;
                 $contribute->save();
             }
 

@@ -11,9 +11,8 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('categories', function (Blueprint $table) {
-            $table->string('icon', 50)->default('Database')->after('name');
-            $table->text('description')->nullable()->after('icon');
+        Schema::table('contributes', function (Blueprint $table) {
+            $table->string('map_header')->nullable()->after('map_icon');
         });
     }
 
@@ -22,8 +21,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('categories', function (Blueprint $table) {
-            $table->dropColumn(['icon', 'description']);
+        Schema::table('contributes', function (Blueprint $table) {
+            $table->dropColumn('map_header');
         });
     }
 };
