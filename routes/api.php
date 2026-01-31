@@ -12,12 +12,28 @@ use Illuminate\Support\Facades\Storage;
 // Public routes
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::get('/contributes/statistics', [ContributeController::class, 'getStatistics']);
 Route::get('/contributes/leaderboard', [ContributeController::class, 'publicLeaderboard']);
 Route::get('/contributes/approved', [ContributeController::class, 'approved']);
 Route::get('/contributes/approved/{id}', [ContributeController::class, 'showApproved']);
 Route::get('/contributes/approved/{id}/data', [ContributeController::class, 'getFileData']);
 // Get data from a specific file
 Route::get('/contributes/approved/{id}/data/{fileId}', [ContributeController::class, 'getFileData']);
+
+// Serve storage files with CORS headers
+Route::get('/storage/{path}', function ($path) {
+    $filePath = storage_path('app/public/' . $path);
+    
+    if (!file_exists($filePath)) {
+        abort(404);
+    }
+    
+    return response()->file($filePath, [
+        'Access-Control-Allow-Origin' => '*',
+        'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+        'Access-Control-Allow-Headers' => 'Content-Type, Authorization',
+    ]);
+})->where('path', '.*');
 
 // Public: Fetch categories and tags
 Route::get('/categories', [CategoryController::class, 'index']);
@@ -35,6 +51,7 @@ Route::middleware('auth:api')->group(function(){
     Route::get('/contributes', [ContributeController::class, 'index']);
     Route::get('/contributes/{id}', [ContributeController::class, 'show']);
     Route::put('/contributes/{id}', [ContributeController::class, 'update']);
+    Route::delete('/contributes/{id}', [ContributeController::class, 'destroy']);
 
     // Categories & Tags (Admin only - add middleware if needed)
     Route::post('/categories', [CategoryController::class, 'store']);

@@ -27,10 +27,14 @@ class ContributeController extends Controller
             'request_type' => 'required|string|max:255',
             'message' => 'required|string',
             'files' => 'nullable|array|max:5', // Max 5 files
-            'files.*' => 'file|mimes:xlsx,xls,csv|max:10240', // Each file max 10MB
+            'files.*' => 'file|extensions:kml,json,geojson,xlsx,xls,csv|max:10240', // Each file max 10MB
         ]);
 
         if ($validator->fails()) {
+            \Log::error('Contribution validation failed', [
+                'errors' => $validator->errors()->toArray(),
+                'input' => $request->except(['files'])
+            ]);
             return response()->json([
                 'message' => 'Validation failed',
                 'errors' => $validator->errors()
@@ -41,7 +45,7 @@ class ContributeController extends Controller
             DB::beginTransaction();
 
             $data = $request->only(['title', 'organization', 'agency', 'contact_number', 'request_type', 'message']);
-            $data['status'] = 'pending';
+            $data['status'] = $request->status ?? 'pending';
 
             // Create contribution
             $contribute = auth('api')->user()->contributions()->create($data);
@@ -110,6 +114,7 @@ class ContributeController extends Controller
                     'message' => $contribute->message,
                     'file_path' => $contribute->file_path,
                     'status' => $contribute->status,
+                    'chart_type' => $contribute->chart_type,
                     'created_at' => $contribute->created_at,
                     'updated_at' => $contribute->updated_at,
                     'user' => [
@@ -158,6 +163,7 @@ class ContributeController extends Controller
 
             $validator = Validator::make($request->all(), [
                 'status' => 'nullable|in:pending,approved,rejected',
+                'chart_type' => 'nullable|string|in:line,bar,area,pie',
                 'categories' => 'nullable|array',
                 'tags' => 'nullable|array',
             ]);
@@ -172,6 +178,11 @@ class ContributeController extends Controller
 
             if ($request->has('status')) {
                 $contribute->status = $request->status;
+                $contribute->save();
+            }
+
+            if ($request->has('chart_type')) {
+                $contribute->chart_type = $request->chart_type;
                 $contribute->save();
             }
 
@@ -460,5 +471,83 @@ class ContributeController extends Controller
             'headers' => $headers,
             'rows' => $rows
         ];
+    }
+    /**
+     * Get platform-wide statistics for the home page
+     */
+    public function getStatistics()
+    {
+        try {
+            // 1. Number of approved datasets (contributions)
+            $datasetsCount = Contribute::where('status', 'approved')->count();
+
+            // 2. Number of resources (files associated with approved contributions)
+            $resourcesCount = ContributeFile::whereHas('contribute', function ($query) {
+                $query->where('status', 'approved');
+            })->count();
+
+            // 3. Number of unique publishers (unique organizations)
+            $publishersCount = Contribute::where('status', 'approved')
+                ->distinct('organization')
+                ->count('organization');
+
+            // 4. Total size of all approved data
+            $totalSizeBytes = ContributeFile::whereHas('contribute', function ($query) {
+                $query->where('status', 'approved');
+            })->sum('file_size');
+
+            return response()->json([
+                'datasets' => $datasetsCount,
+                'resources' => $resourcesCount,
+                'publishers' => $publishersCount,
+                'total_size' => $this->formatBytes($totalSizeBytes),
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Failed to fetch statistics',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Helper to format bytes into human readable string
+     */
+    public function destroy($id)
+    {
+        try {
+            $contribute = Contribute::with('files')->findOrFail($id);
+
+            // Delete associated files from storage
+            foreach ($contribute->files as $file) {
+                Storage::disk('public')->delete($file->file_path);
+            }
+
+            // Delete the contribution
+            $contribute->delete();
+
+            return response()->json([
+                'message' => 'Contribution and associated files deleted successfully'
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Failed to delete contribution',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Helper to format bytes into human readable string
+     */
+    private function formatBytes($bytes, $precision = 1)
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $bytes = max($bytes, 0);
+        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = min($pow, count($units) - 1);
+        $bytes /= (1 << (10 * $pow));
+
+        return round($bytes, $precision) . ' ' . $units[$pow];
     }
 }

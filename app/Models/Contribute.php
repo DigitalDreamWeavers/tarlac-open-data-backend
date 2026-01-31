@@ -19,6 +19,7 @@ class Contribute extends Model
         'message',
         'file_path',
         'status',
+        'chart_type',
     ];
 
     public function user()
