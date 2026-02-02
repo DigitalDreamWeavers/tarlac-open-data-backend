@@ -189,7 +189,7 @@ class ContributeController extends Controller
         $contribute = Contribute::with(['user', 'categories', 'tags', 'files'])->findOrFail($id);
         
         $data = $contribute->toArray();
-        $data['files'] = $contribute->files->map(function ($file) {
+        $files = $contribute->files->map(function ($file) {
             $fileData = $file->toArray();
             if (in_array($file->file_type, ['xlsx', 'xls'])) {
                 $filePath = storage_path('app/public/' . $file->file_path);
@@ -199,6 +199,8 @@ class ContributeController extends Controller
             }
             return $fileData;
         });
+        
+        $data['files'] = $files;
 
         return response()->json($data);
     }
@@ -385,7 +387,7 @@ class ContributeController extends Controller
             ->firstOrFail();
 
         $data = $contribute->toArray();
-        $data['files'] = $contribute->files->map(function ($file) {
+        $files = $contribute->files->map(function ($file) {
             $fileData = $file->toArray();
             if (in_array($file->file_type, ['xlsx', 'xls'])) {
                 $filePath = storage_path('app/public/' . $file->file_path);
@@ -395,6 +397,8 @@ class ContributeController extends Controller
             }
             return $fileData;
         });
+        
+        $data['files'] = $files;
 
         return response()->json($data);
     }
@@ -541,47 +545,58 @@ class ContributeController extends Controller
 
         foreach ($spreadsheet->getSheetNames() as $sheetName) {
             $worksheet = $spreadsheet->getSheetByName($sheetName);
-            $highestRow = min($worksheet->getHighestRow(), 1001);
+            // Read up to 1000 rows regardless of getHighestRow (which can miss sparse data)
+            $maxRowToRead = 1000;
             $highestColumn = $worksheet->getHighestColumn();
 
             $rows = [];
             $headers = [];
 
             // Get headers from first row
-            $headerRow = $worksheet->rangeToArray('A1:' . $highestColumn . '1', null, true, false)[0];
-            $headers = array_map('trim', $headerRow);
-            
-            // Filter out empty headers
-            $headers = array_filter($headers, function($h) { return !empty($h); });
-            // Re-index headers array
-            $headers = array_values($headers);
-            $headerCount = count($headers);
+            $headerRowRaw = $worksheet->rangeToArray('A1:' . $highestColumn . '1', null, true, false)[0];
+            $headerMap = []; // Stores column_index => header_name
+            foreach ($headerRowRaw as $index => $val) {
+                $cleanVal = trim($val ?? "");
+                if (!empty($cleanVal)) {
+                    $headerMap[$index] = $cleanVal;
+                }
+            }
+            $headers = array_values($headerMap);
 
-            for ($row = 2; $row <= $highestRow; $row++) {
+            // Read all rows up to maxRowToRead
+            for ($rowNum = 2; $rowNum <= $maxRowToRead; $rowNum++) {
                 $rowData = [];
-                $hasData = false;
-                $cells = $worksheet->rangeToArray('A' . $row . ':' . $highestColumn . $row, null, true, false)[0];
+                $cells = $worksheet->rangeToArray('A' . $rowNum . ':' . $highestColumn . $rowNum, null, true, false)[0];
 
-                foreach ($headers as $index => $header) {
-                    $value = isset($cells[$index]) ? $cells[$index] : null;
+                // Check if entire row is empty first
+                $rowHasAnyData = false;
+                foreach ($cells as $cell) {
+                    if ($cell !== null && trim($cell) !== '') {
+                        $rowHasAnyData = true;
+                        break;
+                    }
+                }
+                
+                // Skip completely empty rows
+                if (!$rowHasAnyData) {
+                    continue;
+                }
+
+                // Build row data from header map
+                foreach ($headerMap as $colIndex => $headerName) {
+                    $value = isset($cells[$colIndex]) ? $cells[$colIndex] : null;
 
                     if (is_string($value)) {
                         $value = trim($value);
                     }
 
-                    if ($value !== null && $value !== '') {
-                        $hasData = true;
-                    }
-
                     if (is_numeric($value)) {
                         $value = $value + 0;
                     }
-                    $rowData[$header] = $value;
+                    $rowData[$headerName] = $value;
                 }
 
-                if ($hasData) {
-                    $rows[] = $rowData;
-                }
+                $rows[] = $rowData;
             }
 
             $sheets[] = [
@@ -589,6 +604,13 @@ class ContributeController extends Controller
                 'headers' => $headers,
                 'rows' => $rows
             ];
+            
+            \Log::info('Parsed Excel sheet', [
+                'sheet_name' => $sheetName,
+                'headers_count' => count($headers),
+                'rows_count' => count($rows),
+                'max_row_scanned' => $maxRowToRead
+            ]);
         }
 
         return [
