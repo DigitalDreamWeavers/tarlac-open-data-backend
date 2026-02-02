@@ -120,7 +120,6 @@ class ContributeController extends Controller
     public function index()
     {
         $contributes = Contribute::with(['user', 'categories', 'tags', 'files'])
-            ->where('request_type', '!=', 'map_layer')
             ->latest()
             ->get()
             ->map(function ($contribute) {
