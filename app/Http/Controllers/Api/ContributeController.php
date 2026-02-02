@@ -27,7 +27,7 @@ class ContributeController extends Controller
             'request_type' => 'required|string|max:255',
             'message' => 'required|string',
             'files' => 'nullable|array|max:5', // Max 5 files
-            'files.*' => 'file|extensions:kml,json,geojson,xlsx,xls,csv|max:10240', // Each file max 10MB
+            'files.*' => 'file|extensions:xlsx,xls,csv|max:10240', // Each file max 10MB
         ]);
 
         if ($validator->fails()) {
@@ -46,17 +46,6 @@ class ContributeController extends Controller
 
             $data = $request->only(['title', 'organization', 'agency', 'contact_number', 'request_type', 'message']);
             $data['status'] = $request->status ?? 'pending';
-            
-            // Add map-specific fields if present
-            if ($request->has('map_icon')) {
-                $data['map_icon'] = $request->map_icon;
-            }
-            if ($request->has('map_color')) {
-                $data['map_color'] = $request->map_color;
-            }
-            if ($request->has('map_header')) {
-                $data['map_header'] = $request->map_header;
-            }
 
             // Create contribution
             $contribute = auth('api')->user()->contributions()->create($data);
@@ -131,6 +120,7 @@ class ContributeController extends Controller
     public function index()
     {
         $contributes = Contribute::with(['user', 'categories', 'tags', 'files'])
+            ->where('request_type', '!=', 'map_layer')
             ->latest()
             ->get()
             ->map(function ($contribute) {
@@ -235,9 +225,6 @@ class ContributeController extends Controller
                 'chart_type' => 'nullable|string|in:line,bar,area,pie',
                 'categories' => 'nullable|array',
                 'tags' => 'nullable|array',
-                'map_icon' => 'nullable|string',
-                'map_color' => 'nullable|string',
-                'map_header' => 'nullable|string',
             ]);
 
             if ($validator->fails()) {
@@ -304,21 +291,6 @@ class ContributeController extends Controller
 
             if ($request->has('chart_type')) {
                 $contribute->chart_type = $request->chart_type;
-                $contribute->save();
-            }
-
-            if ($request->has('map_icon')) {
-                $contribute->map_icon = $request->map_icon;
-                $contribute->save();
-            }
-
-            if ($request->has('map_color')) {
-                $contribute->map_color = $request->map_color;
-                $contribute->save();
-            }
-
-            if ($request->has('map_header')) {
-                $contribute->map_header = $request->map_header;
                 $contribute->save();
             }
 
@@ -421,14 +393,69 @@ class ContributeController extends Controller
         return response()->json($result);
     }
 
-    public function approved()
+    public function approved(Request $request)
     {
-        $contributes = Contribute::with(['user', 'categories', 'tags', 'files'])
+        $query = Contribute::with(['user', 'categories', 'tags', 'files'])
             ->where('status', 'approved')
-            ->latest()
-            ->paginate(15);
+            ->where('request_type', '!=', 'map_layer');
+
+        // Search Filter
+        if ($request->has('q') && !empty($request->q)) {
+            $search = $request->q;
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                  ->orWhere('message', 'like', "%{$search}%")
+                  ->orWhere('organization', 'like', "%{$search}%")
+                  ->orWhereHas('tags', function ($tagQuery) use ($search) {
+                      $tagQuery->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('categories', function ($catQuery) use ($search) {
+                      $catQuery->where('name', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        // Category Filter
+        if ($request->has('categories') && !empty($request->categories)) {
+            $categories = is_array($request->categories) ? $request->categories : explode(',', $request->categories);
+            $query->whereHas('categories', function ($catQuery) use ($categories) {
+                $catQuery->whereIn('name', $categories);
+            });
+        }
+
+        // Request Type Filter
+        if ($request->has('types') && !empty($request->types)) {
+            $types = is_array($request->types) ? $request->types : explode(',', $request->types);
+            $query->whereIn('request_type', $types);
+        }
+
+        // Sorting
+        $sortBy = $request->get('sort', 'recent');
+        if ($sortBy === 'name') {
+            $query->orderBy('title', 'asc');
+        } elseif ($sortBy === 'organization') {
+            $query->orderBy('organization', 'asc');
+        } else {
+            $query->latest();
+        }
+
+        $perPage = $request->get('per_page', 6);
+        $contributes = $query->paginate($perPage);
 
         return response()->json($contributes);
+    }
+
+    /**
+     * Get all unique request types from approved contributions
+     */
+    public function getRequestTypes()
+    {
+        $types = Contribute::where('status', 'approved')
+            ->whereNotNull('request_type')
+            ->distinct()
+            ->pluck('request_type');
+
+        return response()->json($types);
     }
 
     public function showApproved($id)
@@ -676,21 +703,26 @@ class ContributeController extends Controller
     {
         try {
             // 1. Number of approved datasets (contributions)
-            $datasetsCount = Contribute::where('status', 'approved')->count();
+            $datasetsCount = Contribute::where('status', 'approved')
+                ->where('request_type', '!=', 'map_layer')
+                ->count();
 
             // 2. Number of resources (files associated with approved contributions)
             $resourcesCount = ContributeFile::whereHas('contribute', function ($query) {
-                $query->where('status', 'approved');
+                $query->where('status', 'approved')
+                      ->where('request_type', '!=', 'map_layer');
             })->count();
 
             // 3. Number of unique publishers (unique organizations)
             $publishersCount = Contribute::where('status', 'approved')
+                ->where('request_type', '!=', 'map_layer')
                 ->distinct('organization')
                 ->count('organization');
 
             // 4. Total size of all approved data
             $totalSizeBytes = ContributeFile::whereHas('contribute', function ($query) {
-                $query->where('status', 'approved');
+                $query->where('status', 'approved')
+                      ->where('request_type', '!=', 'map_layer');
             })->sum('file_size');
 
             return response()->json([
@@ -713,10 +745,10 @@ class ContributeController extends Controller
     public function getAdminStatistics()
     {
         try {
-            $totalSubmissions = Contribute::count();
-            $pending = Contribute::where('status', 'pending')->count();
-            $approved = Contribute::where('status', 'approved')->count();
-            $rejected = Contribute::where('status', 'rejected')->count();
+            $totalSubmissions = Contribute::where('request_type', '!=', 'map_layer')->count();
+            $pending = Contribute::where('status', 'pending')->where('request_type', '!=', 'map_layer')->count();
+            $approved = Contribute::where('status', 'approved')->where('request_type', '!=', 'map_layer')->count();
+            $rejected = Contribute::where('status', 'rejected')->where('request_type', '!=', 'map_layer')->count();
 
             return response()->json([
                 'totalSubmissions' => $totalSubmissions,

@@ -15,11 +15,13 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/contributes/statistics', [ContributeController::class, 'getStatistics']);
 Route::get('/contributes/leaderboard', [ContributeController::class, 'publicLeaderboard']);
 Route::get('/contributes/admin-stats', [ContributeController::class, 'getAdminStatistics']);
+Route::get('/contributes/request-types', [ContributeController::class, 'getRequestTypes']);
 Route::get('/contributes/approved', [ContributeController::class, 'approved']);
 Route::get('/contributes/approved/{id}', [ContributeController::class, 'showApproved']);
 Route::get('/contributes/approved/{id}/data', [ContributeController::class, 'getFileData']);
 // Get data from a specific file
 Route::get('/contributes/approved/{id}/data/{fileId}', [ContributeController::class, 'getFileData']);
+Route::get('/map-layers/approved', [\App\Http\Controllers\Api\MapLayerController::class, 'approved']);
 
 // Serve storage files with CORS headers
 Route::get('/storage/{path}', function ($path) {
@@ -61,6 +63,12 @@ Route::middleware('auth:api')->group(function(){
     Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
     Route::post('/tags', [TagController::class, 'store']);
     Route::post('/tags/find-or-create', [TagController::class, 'findOrCreate']);
+
+    // Map Layers
+    Route::get('/map-layers', [\App\Http\Controllers\Api\MapLayerController::class, 'index']);
+    Route::post('/map-layers', [\App\Http\Controllers\Api\MapLayerController::class, 'store']);
+    Route::put('/map-layers/{id}', [\App\Http\Controllers\Api\MapLayerController::class, 'update']);
+    Route::delete('/map-layers/{id}', [\App\Http\Controllers\Api\MapLayerController::class, 'destroy']);
 });
 
 
