@@ -148,6 +148,7 @@ class ContributeController extends Controller
                     'map_icon' => $contribute->map_icon,
                     'map_color' => $contribute->map_color,
                     'map_header' => $contribute->map_header,
+                    'approvals' => $contribute->approvals ?? [],
                     'created_at' => $contribute->created_at,
                     'updated_at' => $contribute->updated_at,
                     'user' => [
@@ -246,7 +247,46 @@ class ContributeController extends Controller
             }
 
             if ($request->has('status')) {
-                $contribute->status = $request->status;
+                $newStatus = $request->status;
+                $user = auth('api')->user();
+
+                if ($newStatus === 'approved') {
+                    $approvals = $contribute->approvals ?? [];
+                    
+                    // Check if already approved by this user
+                    $alreadyApproved = false;
+                    foreach ($approvals as $approval) {
+                        if (isset($approval['user_id']) && $approval['user_id'] === $user->id) {
+                            $alreadyApproved = true;
+                            break;
+                        }
+                    }
+
+                    if (!$alreadyApproved) {
+                        $approvals[] = [
+                            'user_id' => $user->id,
+                            'name' => $user->name,
+                            'at' => now()->toDateTimeString(),
+                        ];
+                        $contribute->approvals = $approvals;
+                    }
+
+                    // If we have 3 or more approvals, set status to approved
+                    if (count($approvals) >= 3) {
+                        $contribute->status = 'approved';
+                    } else {
+                        $contribute->status = 'pending'; // Stay pending until 3 approvals
+                    }
+                } elseif ($newStatus === 'rejected' || $newStatus === 'disapproved') {
+                    $contribute->status = 'rejected';
+                    // Optional: Reset approvals on rejection? 
+                    // The user said "if an admin clicks Reject, the submission will be rejected immediately"
+                    // So we set status to rejected. We might want to keep the partial approvals for history, 
+                    // but they won't matter anymore.
+                } else {
+                    $contribute->status = $newStatus;
+                }
+                
                 $contribute->save();
             }
 

@@ -23,6 +23,11 @@ class Contribute extends Model
         'map_icon',
         'map_color',
         'map_header',
+        'approvals',
+    ];
+
+    protected $casts = [
+        'approvals' => 'array',
     ];
 
     public function user()
