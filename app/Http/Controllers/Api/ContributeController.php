@@ -51,6 +51,9 @@ class ContributeController extends Controller
             if ($request->has('map_icon')) {
                 $data['map_icon'] = $request->map_icon;
             }
+            if ($request->has('map_color')) {
+                $data['map_color'] = $request->map_color;
+            }
             if ($request->has('map_header')) {
                 $data['map_header'] = $request->map_header;
             }
@@ -143,6 +146,7 @@ class ContributeController extends Controller
                     'status' => $contribute->status,
                     'chart_type' => $contribute->chart_type,
                     'map_icon' => $contribute->map_icon,
+                    'map_color' => $contribute->map_color,
                     'map_header' => $contribute->map_header,
                     'created_at' => $contribute->created_at,
                     'updated_at' => $contribute->updated_at,
@@ -197,6 +201,7 @@ class ContributeController extends Controller
                 'categories' => 'nullable|array',
                 'tags' => 'nullable|array',
                 'map_icon' => 'nullable|string',
+                'map_color' => 'nullable|string',
                 'map_header' => 'nullable|string',
             ]);
 
@@ -220,6 +225,11 @@ class ContributeController extends Controller
 
             if ($request->has('map_icon')) {
                 $contribute->map_icon = $request->map_icon;
+                $contribute->save();
+            }
+
+            if ($request->has('map_color')) {
+                $contribute->map_color = $request->map_color;
                 $contribute->save();
             }
 

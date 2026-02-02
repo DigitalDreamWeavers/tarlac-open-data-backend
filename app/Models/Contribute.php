@@ -21,6 +21,7 @@ class Contribute extends Model
         'status',
         'chart_type',
         'map_icon',
+        'map_color',
         'map_header',
     ];
 
