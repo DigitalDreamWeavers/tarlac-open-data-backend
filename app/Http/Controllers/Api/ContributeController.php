@@ -187,7 +187,37 @@ class ContributeController extends Controller
     public function show($id)
     {
         $contribute = Contribute::with(['user', 'categories', 'tags', 'files'])->findOrFail($id);
-        return response()->json($contribute);
+        
+        $data = $contribute->toArray();
+        $data['files'] = $contribute->files->map(function ($file) {
+            $fileData = $file->toArray();
+            if (in_array($file->file_type, ['xlsx', 'xls'])) {
+                $filePath = storage_path('app/public/' . $file->file_path);
+                if (file_exists($filePath)) {
+                    $fileData['sheet_names'] = $this->getExcelSheetNames($filePath);
+                }
+            }
+            return $fileData;
+        });
+
+        return response()->json($data);
+    }
+
+    /**
+     * Get sheet names from an Excel file efficiently
+     */
+    private function getExcelSheetNames($filePath)
+    {
+        try {
+            $reader = IOFactory::createReaderForFile($filePath);
+            return $reader->listWorksheetNames($filePath);
+        } catch (\Exception $e) {
+            \Log::error('Failed to get Excel sheet names', [
+                'path' => $filePath,
+                'error' => $e->getMessage()
+            ]);
+            return [];
+        }
     }
 
     public function update(Request $request, $id)
@@ -354,7 +384,19 @@ class ContributeController extends Controller
             ->where('status', 'approved')
             ->firstOrFail();
 
-        return response()->json($contribute);
+        $data = $contribute->toArray();
+        $data['files'] = $contribute->files->map(function ($file) {
+            $fileData = $file->toArray();
+            if (in_array($file->file_type, ['xlsx', 'xls'])) {
+                $filePath = storage_path('app/public/' . $file->file_path);
+                if (file_exists($filePath)) {
+                    $fileData['sheet_names'] = $this->getExcelSheetNames($filePath);
+                }
+            }
+            return $fileData;
+        });
+
+        return response()->json($data);
     }
 
     public function myContributions()
@@ -401,11 +443,11 @@ class ContributeController extends Controller
                 return response()->json(['error' => 'File not found'], 404);
             }
 
-            $data = $this->parseFile($filePath, $file->file_type);
+            $parsedData = $this->parseFile($filePath, $file->file_type);
 
-            return response()->json([
+            // Structure response to include multi-sheet support
+            $response = [
                 'success' => true,
-                'data' => $data,
                 'file_info' => [
                     'id' => $file->id,
                     'name' => $file->original_name,
@@ -413,9 +455,22 @@ class ContributeController extends Controller
                     'size' => $file->formatted_size,
                 ],
                 'file_type' => $file->file_type,
-                'headers' => $data['headers'] ?? [],
-                'rows' => $data['rows'] ?? []
-            ]);
+            ];
+
+            if ($file->file_type === 'xlsx' || $file->file_type === 'xls') {
+                $response['sheets'] = $parsedData['sheets'];
+                // Default data (backward compatibility) uses the first sheet
+                $defaultSheet = $parsedData['sheets'][0] ?? ['headers' => [], 'rows' => []];
+                $response['headers'] = $defaultSheet['headers'];
+                $response['rows'] = $defaultSheet['rows'];
+                $response['data'] = $defaultSheet;
+            } else {
+                $response['headers'] = $parsedData['headers'];
+                $response['rows'] = $parsedData['rows'];
+                $response['data'] = $parsedData;
+            }
+
+            return response()->json($response);
 
         } catch (\Exception $e) {
             return response()->json([
@@ -482,46 +537,62 @@ class ContributeController extends Controller
     private function parseExcel($filePath)
     {
         $spreadsheet = IOFactory::load($filePath);
-        $worksheet = $spreadsheet->getActiveSheet();
-        $highestRow = min($worksheet->getHighestRow(), 1001);
-        $highestColumn = $worksheet->getHighestColumn();
+        $sheets = [];
 
-        $rows = [];
-        $headers = [];
+        foreach ($spreadsheet->getSheetNames() as $sheetName) {
+            $worksheet = $spreadsheet->getSheetByName($sheetName);
+            $highestRow = min($worksheet->getHighestRow(), 1001);
+            $highestColumn = $worksheet->getHighestColumn();
 
-        $headerRow = $worksheet->rangeToArray('A1:' . $highestColumn . '1', null, true, false)[0];
-        $headers = array_map('trim', $headerRow);
+            $rows = [];
+            $headers = [];
 
-        for ($row = 2; $row <= $highestRow; $row++) {
-            $rowData = [];
-            $hasData = false;
-            $cells = $worksheet->rangeToArray('A' . $row . ':' . $highestColumn . $row, null, true, false)[0];
+            // Get headers from first row
+            $headerRow = $worksheet->rangeToArray('A1:' . $highestColumn . '1', null, true, false)[0];
+            $headers = array_map('trim', $headerRow);
+            
+            // Filter out empty headers
+            $headers = array_filter($headers, function($h) { return !empty($h); });
+            // Re-index headers array
+            $headers = array_values($headers);
+            $headerCount = count($headers);
 
-            foreach ($headers as $index => $header) {
-                $value = isset($cells[$index]) ? $cells[$index] : null;
+            for ($row = 2; $row <= $highestRow; $row++) {
+                $rowData = [];
+                $hasData = false;
+                $cells = $worksheet->rangeToArray('A' . $row . ':' . $highestColumn . $row, null, true, false)[0];
 
-                if (is_string($value)) {
-                    $value = trim($value);
+                foreach ($headers as $index => $header) {
+                    $value = isset($cells[$index]) ? $cells[$index] : null;
+
+                    if (is_string($value)) {
+                        $value = trim($value);
+                    }
+
+                    if ($value !== null && $value !== '') {
+                        $hasData = true;
+                    }
+
+                    if (is_numeric($value)) {
+                        $value = $value + 0;
+                    }
+                    $rowData[$header] = $value;
                 }
 
-                if ($value !== null && $value !== '') {
-                    $hasData = true;
+                if ($hasData) {
+                    $rows[] = $rowData;
                 }
-
-                if (is_numeric($value)) {
-                    $value = $value + 0;
-                }
-                $rowData[$header] = $value;
             }
 
-            if ($hasData) {
-                $rows[] = $rowData;
-            }
+            $sheets[] = [
+                'name' => $sheetName,
+                'headers' => $headers,
+                'rows' => $rows
+            ];
         }
 
         return [
-            'headers' => $headers,
-            'rows' => $rows
+            'sheets' => $sheets
         ];
     }
     /**
