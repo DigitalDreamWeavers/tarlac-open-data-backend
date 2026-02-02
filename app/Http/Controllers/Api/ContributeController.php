@@ -230,6 +230,8 @@ class ContributeController extends Controller
 
             $validator = Validator::make($request->all(), [
                 'status' => 'nullable|in:pending,approved,rejected',
+                'title' => 'nullable|string|max:255',
+                'message' => 'nullable|string',
                 'chart_type' => 'nullable|string|in:line,bar,area,pie',
                 'categories' => 'nullable|array',
                 'tags' => 'nullable|array',
@@ -287,6 +289,16 @@ class ContributeController extends Controller
                     $contribute->status = $newStatus;
                 }
                 
+                $contribute->save();
+            }
+
+            if ($request->has('title')) {
+                $contribute->title = $request->title;
+                $contribute->save();
+            }
+
+            if ($request->has('message')) {
+                $contribute->message = $request->message;
                 $contribute->save();
             }
 
