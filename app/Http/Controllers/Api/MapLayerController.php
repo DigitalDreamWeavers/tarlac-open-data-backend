@@ -24,7 +24,7 @@ class MapLayerController extends Controller
             'contact_number' => 'required|string|max:255',
             'message' => 'nullable|string',
             'files' => 'required|array|max:5',
-            'files.*' => 'file|extensions:kml,json,geojson,shp|max:20480', // Maps can be larger, 20MB
+            'files.*' => 'file|extensions:kml,json,geojson,shp|max:51200', // Maps can be larger, 50MB support
             'map_icon' => 'required|string',
             'map_color' => 'required|string',
             'map_header' => 'nullable|string',
