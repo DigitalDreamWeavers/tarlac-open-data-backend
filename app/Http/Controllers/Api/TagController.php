@@ -14,7 +14,20 @@ class TagController extends Controller
      */
     public function index()
     {
-        $tags = Tag::orderBy('name')->get();
+        $tags = Tag::withCount(['contributes' => function ($query) {
+            $query->where('status', 'approved')
+                  ->where('request_type', '!=', 'map_layer');
+        }])
+        ->orderBy('name')
+        ->get()
+        ->map(function ($tag) {
+            return [
+                'id' => $tag->id,
+                'name' => $tag->name,
+                'datasets_count' => $tag->contributes_count ?? 0
+            ];
+        });
+
         return response()->json($tags);
     }
 

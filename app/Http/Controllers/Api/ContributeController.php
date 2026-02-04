@@ -120,6 +120,7 @@ class ContributeController extends Controller
     public function index()
     {
         $contributes = Contribute::with(['user', 'categories', 'tags', 'files'])
+            ->where('request_type', '!=', 'map_layer')
             ->latest()
             ->get()
             ->map(function ($contribute) {
@@ -357,6 +358,7 @@ class ContributeController extends Controller
             ->selectRaw('COUNT(*) as total_contributions')
             ->selectRaw('MAX(created_at) as last_contribution_date')
             ->where('status', 'approved')
+            ->where('request_type', '!=', 'map_layer')
             ->groupBy('user_id')
             ->orderByDesc('total_contributions')
             ->limit(10)
@@ -366,12 +368,14 @@ class ContributeController extends Controller
             $user = \App\Models\User::find($item->user_id);
             $lastContrib = Contribute::where('user_id', $item->user_id)
                 ->where('status', 'approved')
+                ->where('request_type', '!=', 'map_layer')
                 ->latest()
                 ->first();
 
             // Get breakdown of request types for this user
             $requestTypes = Contribute::where('user_id', $item->user_id)
                 ->where('status', 'approved')
+                ->where('request_type', '!=', 'map_layer')
                 ->select('request_type', DB::raw('count(*) as count'))
                 ->groupBy('request_type')
                 ->pluck('count', 'request_type');
@@ -426,6 +430,14 @@ class ContributeController extends Controller
         if ($request->has('types') && !empty($request->types)) {
             $types = is_array($request->types) ? $request->types : explode(',', $request->types);
             $query->whereIn('request_type', $types);
+        }
+
+        // Tag Filter
+        if ($request->has('tags') && !empty($request->tags)) {
+            $tags = is_array($request->tags) ? $request->tags : explode(',', $request->tags);
+            $query->whereHas('tags', function ($tagQuery) use ($tags) {
+                $tagQuery->whereIn('name', $tags);
+            });
         }
 
         // Sorting

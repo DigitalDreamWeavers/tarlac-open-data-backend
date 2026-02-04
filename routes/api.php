@@ -34,6 +34,7 @@ Route::get('/storage/{path}', function ($path) {
         'Access-Control-Allow-Origin' => '*',
         'Access-Control-Allow-Methods' => 'GET, OPTIONS',
         'Access-Control-Allow-Headers' => 'Content-Type, Authorization',
+        'Access-Control-Allow-Private-Network' => 'true',
     ]);
 })->where('path', '.*');
 
@@ -84,5 +85,8 @@ Route::get('/download/{filename}', function ($filename) {
 
     $fullPath = Storage::disk('public')->path($filePath);
 
-    return response()->download($fullPath);
+    return response()->download($fullPath, null, [
+        'Access-Control-Allow-Origin' => '*',
+        'Access-Control-Allow-Private-Network' => 'true',
+    ]);
 })->where('filename', '.*');
