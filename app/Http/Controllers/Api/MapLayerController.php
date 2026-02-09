@@ -104,12 +104,16 @@ class MapLayerController extends Controller
      */
     public function index()
     {
-        $mapLayers = Contribute::with(['user', 'categories', 'tags', 'files'])
+        $query = Contribute::with(['user', 'categories', 'tags', 'files'])
             ->where('request_type', 'map_layer')
-            ->latest()
-            ->get();
+            ->latest();
 
-        return response()->json($mapLayers);
+        $user = auth('api')->user();
+        if ($user && $user->role !== 'admin') {
+            $query->where('user_id', $user->id);
+        }
+
+        return response()->json($query->get());
     }
 
     /**
@@ -163,6 +167,12 @@ class MapLayerController extends Controller
     {
         try {
             $contribute = Contribute::where('request_type', 'map_layer')->with('files')->findOrFail($id);
+
+            // Authorization
+            $user = auth('api')->user();
+            if ($user->role !== 'admin' && $contribute->user_id !== $user->id) {
+                return response()->json(['message' => 'Unauthorized'], 403);
+            }
 
             foreach ($contribute->files as $file) {
                 Storage::disk('public')->delete($file->file_path);
