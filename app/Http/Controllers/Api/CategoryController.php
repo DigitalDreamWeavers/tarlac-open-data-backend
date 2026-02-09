@@ -89,13 +89,11 @@ class CategoryController extends Controller
             $query->where('type', $request->type);
         }
 
-        $categories = $query->orderBy('name')
-        ->get()
-        ->map(function ($category) {
+        $categories = $query->orderBy('name')->get()->map(function ($category) {
             return [
                 'id' => $category->id,
                 'name' => $category->name,
-                'type' => $category->type,
+                'type' => $category->type ?? 'dataset', // Default to dataset if null
                 'slug' => Str::slug($category->name),
                 'datasets_count' => $category->contributes_count ?? 0,
                 'description' => $category->description ?? $this->getCategoryDescription($category->name),
