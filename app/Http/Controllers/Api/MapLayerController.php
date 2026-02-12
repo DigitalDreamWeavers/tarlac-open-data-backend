@@ -12,11 +12,14 @@ use Illuminate\Support\Facades\Storage;
 
 class MapLayerController extends Controller
 {
-    /**
-     * Store a new map layer contribution
-     */
     public function store(Request $request)
     {
+        \Log::info('MapLayerController@store started', [
+            'title' => $request->title,
+            'file_count' => is_array($request->files) ? count($request->files) : 0,
+            'user_id' => auth('api')->id()
+        ]);
+
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'organization' => 'required|string|max:255',
@@ -32,6 +35,7 @@ class MapLayerController extends Controller
         ]);
 
         if ($validator->fails()) {
+            \Log::warning('MapLayerController@store validation failed', ['errors' => $validator->errors()]);
             return response()->json([
                 'message' => 'Validation failed',
                 'errors' => $validator->errors()
@@ -67,15 +71,18 @@ class MapLayerController extends Controller
                 }
             }
 
-            // Handle file uploads
+            // Handle file uploads — store to DigitalOcean Spaces
             if ($request->hasFile('files')) {
                 foreach ($request->file('files') as $file) {
+                    \Log::info('Storing file to DO Spaces', ['name' => $file->getClientOriginalName(), 'size' => $file->getSize()]);
                     $fileName = time() . '_' . uniqid() . '_' . $file->getClientOriginalName();
-                    $filePath = $file->storeAs('uploads', $fileName, 'public');
+                    $filePath = $file->storeAs('map-layers', $fileName, 'do_spaces');
+                    $fileUrl = Storage::disk('do_spaces')->url($filePath);
 
                     ContributeFile::create([
                         'contribute_id' => $contribute->id,
                         'file_path' => $filePath,
+                        'file_url' => $fileUrl,
                         'original_name' => $file->getClientOriginalName(),
                         'file_type' => $file->getClientOriginalExtension(),
                         'file_size' => $file->getSize(),
@@ -84,6 +91,7 @@ class MapLayerController extends Controller
             }
 
             DB::commit();
+            \Log::info('MapLayerController@store success', ['id' => $contribute->id]);
 
             return response()->json([
                 'message' => 'Map layer submitted successfully',
@@ -92,6 +100,7 @@ class MapLayerController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
+            \Log::error('MapLayerController@store failed', ['error' => $e->getMessage()]);
             return response()->json([
                 'message' => 'Failed to submit map layer',
                 'error' => $e->getMessage()
@@ -104,16 +113,74 @@ class MapLayerController extends Controller
      */
     public function index()
     {
+        $user = auth('api')->user();
         $query = Contribute::with(['user', 'categories', 'tags', 'files'])
             ->where('request_type', 'map_layer')
             ->latest();
 
-        $user = auth('api')->user();
         if ($user && $user->role !== 'admin') {
             $query->where('user_id', $user->id);
         }
 
-        return response()->json($query->get());
+        $layers = $query->get()->map(function ($layer) {
+            return [
+                'id' => $layer->id,
+                'title' => (string) $layer->title,
+                'organization' => (string) $layer->organization,
+                'agency' => (string) $layer->agency,
+                'contact_number' => (string) $layer->contact_number,
+                'request_type' => (string) $layer->request_type,
+                'message' => (string) $layer->message,
+                'file_path' => (string) $layer->file_path,
+                'status' => (string) $layer->status,
+                'map_icon' => (string) $layer->map_icon,
+                'map_color' => (string) $layer->map_color,
+                'map_header' => (string) $layer->map_header,
+                'created_at' => (string) $layer->created_at,
+                'updated_at' => (string) $layer->updated_at,
+                'user' => $layer->user ? [
+                    'id' => $layer->user->id,
+                    'name' => $layer->user->name,
+                    'email' => $layer->user->email,
+                ] : null,
+                'categories' => $layer->categories ? $layer->categories->map(function ($cat) {
+                    return [
+                        'id' => $cat->id,
+                        'name' => $cat->name,
+                        'icon' => $cat->icon,
+                    ];
+                })->toArray() : [],
+                'tags' => $layer->tags ? $layer->tags->map(function ($tag) {
+                    return [
+                        'id' => $tag->id,
+                        'name' => $tag->name,
+                    ];
+                })->toArray() : [],
+                'files' => $layer->files ? $layer->files->map(function ($file) use ($layer) {
+                    // Build the full URL: prefer stored file_url, then try DO Spaces, fallback to local
+                    $fileUrl = $file->file_url;
+                    if (!$fileUrl && $file->file_path) {
+                        if (Storage::disk('do_spaces')->exists($file->file_path)) {
+                            $fileUrl = Storage::disk('do_spaces')->url($file->file_path);
+                        } else {
+                            $fileUrl = url('storage/' . $file->file_path);
+                        }
+                    }
+                    return [
+                        'id' => $file->id,
+                        'original_name' => $file->original_name,
+                        'file_type' => $file->file_type,
+                        'file_size' => $file->file_size,
+                        'formatted_size' => $file->formatted_size,
+                        'file_path' => $file->file_path,
+                        'file_url' => $fileUrl,
+                        'download_url' => url("/api/map-layers/{$layer->id}/download/{$file->id}"),
+                    ];
+                })->toArray() : [],
+            ];
+        });
+
+        return response()->json($layers);
     }
 
     /**
@@ -175,7 +242,12 @@ class MapLayerController extends Controller
             }
 
             foreach ($contribute->files as $file) {
-                Storage::disk('public')->delete($file->file_path);
+                // Try deleting from DO Spaces first, then fallback to local
+                if (Storage::disk('do_spaces')->exists($file->file_path)) {
+                    Storage::disk('do_spaces')->delete($file->file_path);
+                } else {
+                    Storage::disk('public')->delete($file->file_path);
+                }
             }
 
             $contribute->delete();
@@ -198,7 +270,18 @@ class MapLayerController extends Controller
             ->where('request_type', 'map_layer')
             ->where('status', 'approved')
             ->latest()
-            ->get();
+            ->get()
+            ->map(function ($layer) {
+                $layerArray = $layer->toArray();
+                // Add download_url to each file
+                if (isset($layerArray['files'])) {
+                    $layerArray['files'] = collect($layerArray['files'])->map(function ($file) use ($layer) {
+                        $file['download_url'] = url("/api/map-layers/{$layer->id}/download/{$file['id']}");
+                        return $file;
+                    })->toArray();
+                }
+                return $layerArray;
+            });
 
         return response()->json(['data' => $mapLayers]);
     }

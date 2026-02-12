@@ -119,10 +119,17 @@ class ContributeController extends Controller
 
     public function index()
     {
-        $contributes = Contribute::with(['user', 'categories', 'tags', 'files'])
+        $query = Contribute::with(['user', 'categories', 'tags', 'files'])
             ->where('request_type', '!=', 'map_layer')
-            ->latest()
-            ->get()
+            ->latest();
+
+        // Filter by user if not admin
+        $user = auth('api')->user();
+        if ($user && $user->role !== 'admin') {
+            $query->where('user_id', $user->id);
+        }
+
+        $contributes = $query->get()
             ->map(function ($contribute) {
                 return [
                     'id' => $contribute->id,
@@ -358,7 +365,6 @@ class ContributeController extends Controller
             ->selectRaw('COUNT(*) as total_contributions')
             ->selectRaw('MAX(created_at) as last_contribution_date')
             ->where('status', 'approved')
-            ->where('request_type', '!=', 'map_layer')
             ->groupBy('user_id')
             ->orderByDesc('total_contributions')
             ->limit(10)
@@ -375,7 +381,6 @@ class ContributeController extends Controller
             // Get breakdown of request types for this user
             $requestTypes = Contribute::where('user_id', $item->user_id)
                 ->where('status', 'approved')
-                ->where('request_type', '!=', 'map_layer')
                 ->select('request_type', DB::raw('count(*) as count'))
                 ->groupBy('request_type')
                 ->pluck('count', 'request_type');
@@ -399,8 +404,7 @@ class ContributeController extends Controller
     public function approved(Request $request)
     {
         $query = Contribute::with(['user', 'categories', 'tags', 'files'])
-            ->where('status', 'approved')
-            ->where('request_type', '!=', 'map_layer');
+            ->where('status', 'approved');
 
         // Search Filter
         if ($request->has('q') && !empty($request->q)) {
@@ -715,25 +719,21 @@ class ContributeController extends Controller
         try {
             // 1. Number of approved datasets (contributions)
             $datasetsCount = Contribute::where('status', 'approved')
-                ->where('request_type', '!=', 'map_layer')
                 ->count();
 
             // 2. Number of resources (files associated with approved contributions)
             $resourcesCount = ContributeFile::whereHas('contribute', function ($query) {
-                $query->where('status', 'approved')
-                      ->where('request_type', '!=', 'map_layer');
+                $query->where('status', 'approved');
             })->count();
 
             // 3. Number of unique publishers (unique organizations)
             $publishersCount = Contribute::where('status', 'approved')
-                ->where('request_type', '!=', 'map_layer')
                 ->distinct('organization')
                 ->count('organization');
 
             // 4. Total size of all approved data
             $totalSizeBytes = ContributeFile::whereHas('contribute', function ($query) {
-                $query->where('status', 'approved')
-                      ->where('request_type', '!=', 'map_layer');
+                $query->where('status', 'approved');
             })->sum('file_size');
 
             return response()->json([
@@ -756,10 +756,18 @@ class ContributeController extends Controller
     public function getAdminStatistics()
     {
         try {
-            $totalSubmissions = Contribute::where('request_type', '!=', 'map_layer')->count();
-            $pending = Contribute::where('status', 'pending')->where('request_type', '!=', 'map_layer')->count();
-            $approved = Contribute::where('status', 'approved')->where('request_type', '!=', 'map_layer')->count();
-            $rejected = Contribute::where('status', 'rejected')->where('request_type', '!=', 'map_layer')->count();
+            $user = auth('api')->user();
+            $query = Contribute::query();
+
+            // If TSU user, only count their own uploads
+            if ($user && $user->role === 'TSU') {
+                $query->where('user_id', $user->id);
+            }
+
+            $totalSubmissions = (clone $query)->count();
+            $pending = (clone $query)->where('status', 'pending')->count();
+            $approved = (clone $query)->where('status', 'approved')->count();
+            $rejected = (clone $query)->where('status', 'rejected')->count();
 
             return response()->json([
                 'totalSubmissions' => $totalSubmissions,

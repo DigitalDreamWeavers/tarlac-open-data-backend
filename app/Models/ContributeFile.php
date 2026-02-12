@@ -12,6 +12,7 @@ class ContributeFile extends Model
     protected $fillable = [
         'contribute_id',
         'file_path',
+        'file_url',
         'original_name',
         'file_type',
         'file_size',
@@ -34,13 +35,15 @@ class ContributeFile extends Model
      */
     public function getFormattedSizeAttribute()
     {
-        $bytes = $this->file_size;
-        if ($bytes === 0) return '0 Bytes';
+        $bytes = (int) ($this->file_size ?? 0);
+        if ($bytes <= 0) return '0 Bytes';
         
-        $k = 1024;
-        $sizes = ['Bytes', 'KB', 'MB'];
-        $i = floor(log($bytes) / log($k));
+        $units = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB'];
+        $i = floor(log($bytes, 1024));
         
-        return round($bytes / pow($k, $i), 2) . ' ' . $sizes[$i];
+        // Ensure index is within units array
+        $i = min((int)$i, count($units) - 1);
+        
+        return round($bytes / pow(1024, $i), 2) . ' ' . $units[$i];
     }
 }

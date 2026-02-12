@@ -22,6 +22,42 @@ Route::get('/contributes/approved/{id}/data', [ContributeController::class, 'get
 Route::get('/contributes/approved/{id}/data/{fileId}', [ContributeController::class, 'getFileData'])->whereNumber('id');
 Route::get('/map-layers/approved', [\App\Http\Controllers\Api\MapLayerController::class, 'approved']);
 
+// Proxy download for map layer files (avoids CORS issues with DO Spaces)
+Route::get('/map-layers/{id}/download/{fileId}', function ($id, $fileId) {
+    $file = \App\Models\ContributeFile::where('id', $fileId)
+        ->where('contribute_id', $id)
+        ->first();
+
+    if (!$file) {
+        return response()->json(['error' => 'File not found'], 404);
+    }
+
+    $corsHeaders = [
+        'Access-Control-Allow-Origin' => '*',
+        'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+        'Access-Control-Allow-Headers' => 'Content-Type, Authorization',
+    ];
+
+    // Try DO Spaces first
+    if ($file->file_path && Storage::disk('do_spaces')->exists($file->file_path)) {
+        $content = Storage::disk('do_spaces')->get($file->file_path);
+        $mime = Storage::disk('do_spaces')->mimeType($file->file_path) ?: 'application/octet-stream';
+
+        return response($content, 200, array_merge($corsHeaders, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="' . ($file->original_name ?: basename($file->file_path)) . '"',
+        ]));
+    }
+
+    // Fallback to local storage
+    $localPath = storage_path('app/public/' . $file->file_path);
+    if (file_exists($localPath)) {
+        return response()->file($localPath, $corsHeaders);
+    }
+
+    return response()->json(['error' => 'File not found on storage'], 404);
+})->whereNumber('id')->whereNumber('fileId');
+
 // Serve storage files with CORS headers
 Route::get('/storage/{path}', function ($path) {
     $filePath = storage_path('app/public/' . $path);
