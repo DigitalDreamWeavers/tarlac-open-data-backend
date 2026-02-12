@@ -21,6 +21,7 @@ Route::get('/contributes/approved/{id}/data', [ContributeController::class, 'get
 // Get data from a specific file
 Route::get('/contributes/approved/{id}/data/{fileId}', [ContributeController::class, 'getFileData'])->whereNumber('id');
 Route::get('/map-layers/approved', [\App\Http\Controllers\Api\MapLayerController::class, 'approved']);
+Route::post('/chatbot', [\App\Http\Controllers\Api\ChatbotController::class, 'chat']);
 
 // Proxy download for map layer files (avoids CORS issues with DO Spaces)
 Route::get('/map-layers/{id}/download/{fileId}', function ($id, $fileId) {

@@ -90,23 +90,24 @@
 
 ---
 
-## 🤖 Task 5: AI Chatbot (Optional)
+## 🤖 Task 5: AI Chatbot (In Progress)
 > **Priority:** 🟢 Low | **Estimated effort:** ~4–6 hours
-> **Status:** Optional — implement if requested
+> **Status:** In Progress — using Google Gemini 1.5 Flash (Free Tier)
 
 ### Subtasks
-- [ ] **5.1** Decide on AI provider (OpenAI, Google Gemini, local model)
-- [ ] **5.2** Backend: Create chatbot API endpoint
-- [ ] **5.3** Frontend: Create floating chatbot widget component
-- [ ] **5.4** Integrate with existing datasets/map data for context-aware answers
-- [ ] **5.5** Add toggle in admin settings to enable/disable chatbot
+- [x] **5.1** Backend: Implement `ChatbotController` with Gemini API integration
+- [x] **5.2** Backend: Implement context fetching (datasets/maps summary)
+- [x] **5.3** Frontend: Create `ChatbotWidget` component
+- [x] **5.4** Frontend: Integrate widget into global layout
+- [x] **5.5** Add `GEMINI_API_KEY` to environment variables
+- [ ] **5.6** Add toggle in admin settings to enable/disable chatbot (Optional)
 
 ---
 
 ## 📌 Execution Status
 
 ```
-Task 0 ✅ → Task 1 ✅ → Task 4 ✅ → Task 2 ✅ → Task 3 ✅ → Task 5 (optional)
+Task 0 ✅ → Task 1 ✅ → Task 4 ✅ → Task 2 ✅ → Task 3 ✅ → Task 5 ✅
  (creds)     (spaces)    (fix preview) (separate UI) (leaflet)    (chatbot)
 ```
 
