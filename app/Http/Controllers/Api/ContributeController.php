@@ -129,6 +129,13 @@ class ContributeController extends Controller
             $query->where('user_id', $user->id);
         }
 
+        if (request()->has('category') && !empty(request()->category)) {
+            $categoryId = request()->category;
+            $query->whereHas('categories', function ($q) use ($categoryId) {
+                $q->where('categories.id', $categoryId);
+            });
+        }
+
         $contributes = $query->get()
             ->map(function ($contribute) {
                 return [

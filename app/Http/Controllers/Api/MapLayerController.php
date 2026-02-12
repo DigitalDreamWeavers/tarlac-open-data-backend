@@ -122,6 +122,13 @@ class MapLayerController extends Controller
             $query->where('user_id', $user->id);
         }
 
+        if (request()->has('category') && !empty(request()->category)) {
+            $categoryId = request()->category;
+            $query->whereHas('categories', function ($q) use ($categoryId) {
+                $q->where('categories.id', $categoryId);
+            });
+        }
+
         $layers = $query->get()->map(function ($layer) {
             return [
                 'id' => $layer->id,
