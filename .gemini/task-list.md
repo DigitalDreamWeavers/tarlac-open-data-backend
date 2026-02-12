@@ -92,14 +92,14 @@
 
 ## 🤖 Task 5: AI Chatbot (Completed)
 > **Priority:** 🟢 Low | **Estimated effort:** ~4–6 hours
-> **Status:** Completed — using Anthropic Claude 3.5 Sonnet
+> **Status:** Completed — using Google Gemini 1.5 Flash (Free Tier)
 
 ### Subtasks
-- [x] **5.1** Backend: Implement `ChatbotController` with Anthropic API integration
+- [x] **5.1** Backend: Implement `ChatbotController` with Gemini API integration
 - [x] **5.2** Backend: Implement context fetching (datasets/maps summary)
 - [x] **5.3** Frontend: Create `ChatbotWidget` component
 - [x] **5.4** Frontend: Integrate widget into global layout
-- [x] **5.5** Add `ANTHROPIC_API_KEY` to environment variables
+- [x] **5.5** Add `GEMINI_API_KEY` to environment variables
 - [ ] **5.6** Add toggle in admin settings to enable/disable chatbot (Optional)
 
 ---

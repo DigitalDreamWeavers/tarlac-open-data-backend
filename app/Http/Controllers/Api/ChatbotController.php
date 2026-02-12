@@ -11,7 +11,7 @@ use App\Models\Contribute;
 class ChatbotController extends Controller
 {
     /**
-     * Handle chat messages using Anthropic Claude 3.5 Sonnet
+     * Handle chat messages using Google Gemini 1.5 Flash
      */
     public function chat(Request $request)
     {
@@ -23,54 +23,54 @@ class ChatbotController extends Controller
         $userMessage = $request->input('message');
         $history = $request->input('history', []);
 
-        // 1. Get System Context (Cached)
-        $context = Cache::remember('chatbot_context', 300, function () {
+        // 1. Get System Context (Cached for performance)
+        $context = Cache::remember('chatbot_context', 300, function () { // Cache for 5 minutes
             return $this->buildSystemContext();
         });
 
-        // 2. Prepare Payload for Anthropic
-        $messages = $this->formatHistoryForClaude($history, $userMessage);
-
+        // 2. Prepare Payload for Gemini
         $payload = [
-            'model' => 'claude-3-5-sonnet-20240620',
-            'max_tokens' => 1024,
-            'system' => $context,
-            'messages' => $messages,
-            'temperature' => 0.7,
+            'contents' => $this->formatHistory($history, $userMessage),
+            'systemInstruction' => [
+                'parts' => [
+                    ['text' => $context]
+                ]
+            ],
+            'generationConfig' => [
+                'temperature' => 0.7,
+                'maxOutputTokens' => 800, // Keep responses concise
+            ]
         ];
 
-        // 3. Call Anthropic API
-        $apiKey = env('ANTHROPIC_API_KEY');
+        // 3. Call Gemini API
+        $apiKey = env('GEMINI_API_KEY');
         if (!$apiKey) {
-            return response()->json(['error' => 'Chatbot is not configured properly (Missing ANTHROPIC_API_KEY).'], 503);
+            return response()->json(['error' => 'Chatbot is not configured properly (Missing GEMINI_API_KEY).'], 503);
         }
 
-        $response = Http::withHeaders([
-            'x-api-key' => $apiKey,
-            'anthropic-version' => '2023-06-01',
-            'content-type' => 'application/json',
-        ])->post('https://api.anthropic.com/v1/messages', $payload);
+        $response = Http::withHeaders(['Content-Type' => 'application/json'])
+            ->post("https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$apiKey}", $payload);
 
         if ($response->failed()) {
-            \Log::error('Claude API Error:', $response->json());
+            \Log::error('Gemini API Error:', $response->json());
             return response()->json(['error' => 'Failed to get response from AI.'], 500);
         }
 
         $data = $response->json();
-        $aiResponse = $data['content'][0]['text'] ?? "I'm sorry, I couldn't process that.";
+        $aiResponse = $data['candidates'][0]['content']['parts'][0]['text'] ?? "I'm sorry, I couldn't process that.";
 
         return response()->json(['response' => $aiResponse]);
     }
 
     /**
-     * Build the system prompt
+     * Build the system prompt with context about available data
      */
     private function buildSystemContext()
     {
         $datasets = Contribute::where('status', 'approved')
             ->with(['categories', 'tags'])
             ->latest()
-            ->take(50)
+            ->take(50) // Limit context size
             ->get();
 
         $summary = "You are the AI Assistant for the Tarlac Open Data Portal. Your goal is to help users find datasets and map layers available on the platform.\n\n";
@@ -86,35 +86,35 @@ class ChatbotController extends Controller
 
         $summary .= "\nInstructions:\n";
         $summary .= "1. Answer questions based ONLY on the available data above.\n";
-        $summary .= "2. Be helpful, concise, and professional.\n";
-        $summary .= "3. Provide links if relevant.\n";
+        $summary .= "2. If a user asks for data not listed, suggest checking the 'Datasets' or 'Map Layers' page or contacting Tarlac Planning Office.\n";
+        $summary .= "3. Be helpful, concise, and professional.\n";
+        $summary .= "4. Provide links to pages if relevant (e.g., /datasets or /map).\n";
 
         return $summary;
     }
 
     /**
-     * Format message history for Claude
+     * Format message history for Gemini API
      */
-    private function formatHistoryForClaude($history, $newMessage)
+    private function formatHistory($history, $newMessage)
     {
-        $messages = [];
+        $contents = [];
 
+        // Add history
         foreach ($history as $msg) {
-            // Map 'model' (from Gemini/Frontend) to 'assistant' (Claude)
-            $role = ($msg['role'] === 'model' || $msg['role'] === 'assistant') ? 'assistant' : 'user';
-            
-            $messages[] = [
+            $role = ($msg['role'] === 'user') ? 'user' : 'model';
+            $contents[] = [
                 'role' => $role,
-                'content' => $msg['content']
+                'parts' => [['text' => $msg['content']]]
             ];
         }
 
         // Add current message
-        $messages[] = [
+        $contents[] = [
             'role' => 'user',
-            'content' => $newMessage
+            'parts' => [['text' => $newMessage]]
         ];
 
-        return $messages;
+        return $contents;
     }
 }
