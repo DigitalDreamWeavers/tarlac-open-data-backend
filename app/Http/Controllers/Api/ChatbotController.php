@@ -49,7 +49,7 @@ class ChatbotController extends Controller
         }
 
         $response = Http::withHeaders(['Content-Type' => 'application/json'])
-            ->post("https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$apiKey}", $payload);
+            ->post("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={$apiKey}", $payload);
 
         if ($response->failed()) {
             \Log::error('Gemini API Error:', $response->json());

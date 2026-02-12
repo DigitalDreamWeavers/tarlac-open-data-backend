@@ -92,7 +92,7 @@
 
 ## 🤖 Task 5: AI Chatbot (Completed)
 > **Priority:** 🟢 Low | **Estimated effort:** ~4–6 hours
-> **Status:** Completed — using Google Gemini 1.5 Flash (Free Tier)
+> **Status:** Completed — using Google Gemini Flash (Latest)
 
 ### Subtasks
 - [x] **5.1** Backend: Implement `ChatbotController` with Gemini API integration
