@@ -267,11 +267,11 @@ class ContributeController extends Controller
                         $contribute->approvals = $approvals;
                     }
 
-                    // If we have 3 or more approvals, set status to approved
-                    if (count($approvals) >= 3) {
+                    // If we have 2 or more approvals, set status to approved
+                    if (count($approvals) >= 2) {
                         $contribute->status = 'approved';
                     } else {
-                        $contribute->status = 'pending'; // Stay pending until 3 approvals
+                        $contribute->status = 'pending'; // Stay pending until 2 approvals
                     }
                 } elseif ($newStatus === 'rejected' || $newStatus === 'disapproved') {
                     $contribute->status = 'rejected';

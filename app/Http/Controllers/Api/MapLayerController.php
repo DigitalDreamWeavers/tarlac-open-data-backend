@@ -27,7 +27,7 @@ class MapLayerController extends Controller
             'contact_number' => 'required|string|max:255',
             'message' => 'nullable|string',
             'files' => 'required|array|max:5',
-            'files.*' => 'file|extensions:kml,json,geojson,shp|max:307200', // Support up to 300MB for high-density layers (Buildings)
+            'files.*' => 'file|extensions:kml,json,geojson,shp,zip,rar,7z|max:1048576', // Support up to 1GB for high-density layers
             'map_icon' => 'required|string',
             'map_color' => 'required|string',
             'map_header' => 'nullable|string',
@@ -208,11 +208,74 @@ class MapLayerController extends Controller
                 ], 422);
             }
 
-            $updateData = $request->only(['title', 'message', 'map_icon', 'map_color', 'map_header', 'status']);
-            $contribute->update($updateData);
+            if ($request->has('status')) {
+                $newStatus = $request->status;
+                $user = auth('api')->user();
+
+                if ($newStatus === 'approved') {
+                    $approvals = $contribute->approvals ?? [];
+                    
+                    // Check if already approved by this user
+                    $alreadyApproved = false;
+                    foreach ($approvals as $approval) {
+                        if (isset($approval['user_id']) && $approval['user_id'] === $user->id) {
+                            $alreadyApproved = true;
+                            break;
+                        }
+                    }
+
+                    if (!$alreadyApproved) {
+                        $approvals[] = [
+                            'user_id' => $user->id,
+                            'name' => $user->name,
+                            'at' => now()->toDateTimeString(),
+                        ];
+                        $contribute->approvals = $approvals;
+                    }
+
+                    // If we have 2 or more approvals, set status to approved
+                    if (count($approvals) >= 2) {
+                        $contribute->status = 'approved';
+                    } else {
+                        $contribute->status = 'pending'; // Stay pending until 2 approvals
+                    }
+                } elseif ($newStatus === 'rejected' || $newStatus === 'disapproved') {
+                    $contribute->status = 'rejected';
+                } else {
+                    $contribute->status = $newStatus;
+                }
+                
+                $contribute->save();
+            }
+
+            $contribute->title = $request->input('title', $contribute->title);
+            $contribute->message = $request->input('message', $contribute->message);
+            $contribute->map_icon = $request->input('map_icon', $contribute->map_icon);
+            $contribute->map_color = $request->input('map_color', $contribute->map_color);
+            $contribute->map_header = $request->input('map_header', $contribute->map_header);
+            $contribute->save();
 
             if ($request->has('categories')) {
-                $contribute->categories()->sync($request->categories);
+                $categoryIds = [];
+                foreach ($request->categories as $item) {
+                    try {
+                        if (is_numeric($item)) {
+                            $categoryIds[] = (int)$item;
+                        } else {
+                            // Specify type='map_layer' for map layer categories
+                            $category = \App\Models\Category::firstOrCreate(
+                                ['name' => trim($item)],
+                                ['type' => 'map_layer']
+                            );
+                            $categoryIds[] = $category->id;
+                        }
+                    } catch (\Exception $e) {
+                        \Log::error('Error processing map layer category', ['item' => $item, 'error' => $e->getMessage()]);
+                    }
+                }
+                if (!empty($categoryIds)) {
+                    $contribute->categories()->sync($categoryIds);
+                }
             }
 
             return response()->json([

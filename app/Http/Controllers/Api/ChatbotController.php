@@ -48,7 +48,7 @@ class ChatbotController extends Controller
             return response()->json(['error' => 'Chatbot is not configured properly (Missing GEMINI_API_KEY).'], 503);
         }
 
-        $response = Http::withHeaders(['Content-Type' => 'application/json'])
+        $response = Http::retry(3, 1000)->withHeaders(['Content-Type' => 'application/json'])
             ->post("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={$apiKey}", $payload);
 
         if ($response->failed()) {

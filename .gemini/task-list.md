@@ -1,5 +1,5 @@
 # 📋 Tarlac Open Data — Development Task List
-> **Created:** 2026-02-12 | **Status:** Almost Complete
+> **Created:** 2026-02-12 | **Status:** Completed
 
 ---
 
@@ -119,4 +119,4 @@ Task 0 ✅ → Task 1 ✅ → Task 4 ✅ → Task 2 ✅ → Task 3 ✅ → Task 
 - [x] Map layers and contributions are separated in admin
 - [x] Map uses Leaflet and loads fast
 - [x] TSU preview renders correctly (URL fix applied)
-- [ ] (Optional) AI chatbot functional
+- [x] (Optional) AI chatbot functional
