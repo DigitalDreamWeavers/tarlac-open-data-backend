@@ -54,7 +54,16 @@ class ContributeController extends Controller
             if ($request->has('categories')) {
                 $categoryIds = array_filter($request->categories);
                 if (!empty($categoryIds)) {
-                    $contribute->categories()->attach($categoryIds);
+
+                     // Filter out any non-dataset categories
+                     $validIds = \App\Models\Category::whereIn('id', $categoryIds)
+                        ->where('type', 'dataset')
+                        ->pluck('id')
+                        ->toArray();
+                        
+                    if (!empty($validIds)) {
+                        $contribute->categories()->attach($validIds);
+                    }
                 }
             }
 
@@ -315,7 +324,9 @@ class ContributeController extends Controller
                         if (is_numeric($item)) {
                             $categoryIds[] = (int)$item;
                         } else {
-                            $category = \App\Models\Category::firstOrCreate(['name' => trim($item)]);
+                            $category = \App\Models\Category::firstOrCreate(
+                                ['name' => trim($item), 'type' => 'dataset']
+                            );
                             $categoryIds[] = $category->id;
                         }
                     } catch (\Exception $e) {

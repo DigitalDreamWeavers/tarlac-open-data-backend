@@ -56,7 +56,16 @@ class MapLayerController extends Controller
             if ($request->has('categories')) {
                 $categoryIds = array_filter($request->categories);
                 if (!empty($categoryIds)) {
-                    $contribute->categories()->attach($categoryIds);
+                    // Filter out any non-map_layer categories to be safe, or just trust the ID if it comes from the frontend filter
+                    // But if we want to be strict:
+                     $validIds = \App\Models\Category::whereIn('id', $categoryIds)
+                        ->where('type', 'map_layer')
+                        ->pluck('id')
+                        ->toArray();
+                    
+                    if (!empty($validIds)) {
+                        $contribute->categories()->attach($validIds);
+                    }
                 }
             }
 
@@ -271,8 +280,7 @@ class MapLayerController extends Controller
                         } else {
                             // Specify type='map_layer' for map layer categories
                             $category = \App\Models\Category::firstOrCreate(
-                                ['name' => trim($item)],
-                                ['type' => 'map_layer']
+                                ['name' => trim($item), 'type' => 'map_layer']
                             );
                             $categoryIds[] = $category->id;
                         }

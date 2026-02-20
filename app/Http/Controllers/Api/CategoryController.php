@@ -110,11 +110,26 @@ class CategoryController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:categories,name',
+            'name' => 'required|string|max:255',
             'type' => 'nullable|string|max:50',
             'icon' => 'required|string|max:50',
             'description' => 'nullable|string|max:500',
         ]);
+
+        // Check for uniqueness based on name AND type
+        $type = $validated['type'] ?? 'dataset';
+        $exists = Category::where('name', $validated['name'])
+            ->where('type', $type)
+            ->exists();
+
+        if ($exists) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => [
+                    'name' => ['The category name has already been taken for this type.']
+                ]
+            ], 422);
+        }
 
         if (!isset($validated['type'])) {
             $validated['type'] = 'dataset';
